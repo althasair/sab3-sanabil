@@ -2490,7 +2490,8 @@ async function adminLoad(){
       const localAt=S.demo?'':(S.savedAt||'');let last='';try{last=localStorage.getItem('sab3_last_sync')||''}catch(_){}
       const localDirty=localAt&&last&&last===cloudAt&&localAt>cloudAt;
       if(cloudAt&&!localDirty){const parts=await Promise.all([...Array(md.n||0).keys()].map(i=>CLOUD.db.collection('adm').doc('s'+i).get()));const txt=parts.map(p=>p.exists?p.data().t:'').join('');cloud=JSON.parse(txt)}}}catch(e){console.error(e);toast('تعذّر قراءة نسخة قاعدة البيانات، وتم فتح نسخة هذا الجهاز',5000)}
-  if(cloud){try{if(!S.demo&&S.roster&&S.roster.length)localStorage.setItem('sab3_backup_before_cloud',JSON.stringify(S))}catch(_){}S=normState(cloud);try{localStorage.setItem(STORE,JSON.stringify(S));localStorage.setItem('sab3_last_sync',S.savedAt||cloudAt||'')}catch(_){}}
+  if(cloud){try{if(!S.demo&&S.roster&&S.roster.length)localStorage.setItem('sab3_backup_before_cloud',JSON.stringify(S))}catch(_){}S=normState(cloud);await piiLoad(S);try{localStorage.setItem(STORE,JSON.stringify(S));localStorage.setItem('sab3_last_sync',S.savedAt||cloudAt||'')}catch(_){}}
+  if(!cloud)await piiLoad(S);
   D=derive(S);render();
   CLOUD.unsub=CLOUD.db.collection('entries').onSnapshot(q=>{CLOUD.entries=new Map();q.forEach(d=>CLOUD.entries.set(d.id,d.data()));entRefresh(()=>{schedulePush();try{entDeptFix()}catch(_){}try{okAutoOnce()}catch(_){}})},e=>console.warn(e));
   if(!cloud)schedulePush(500);
@@ -2568,13 +2569,33 @@ async function flushPending(){const q=PENDING;PENDING=[];const bad=[];for(let i=
 function fsNested(v,inArr){if(Array.isArray(v)){if(inArr)return true;return v.some(y=>fsNested(y,true))}if(v&&typeof v==='object')return Object.values(v).some(y=>fsNested(y,false));return false}
 function fsPack(o){Object.keys(o).forEach(k=>{if(fsNested(o[k],false)){o['__j_'+k]=JSON.stringify(o[k]);delete o[k]}});return o}
 function fsUnpack(o){o=o||{};Object.keys(o).forEach(k=>{if(k.startsWith('__j_')){try{o[k.slice(4)]=JSON.parse(o[k])}catch(_){}delete o[k]}});return o}
+/* ===== فصل بيانات التواصل الحساسة عن نسخة الإدارة =====
+   الرقم الشخصي وهواتف أولياء الأمور وأسماؤهم وهواتف الطالبات وتواصل الموظفات تُحفظ في «pii» (للنائب الأكاديمي فقط)،
+   وهواتف أولياء الأمور لكل شعبة في «secph» (لمعلماتها ومنسقتها فقط)، فلا تصل إلى حسابات الاطلاع والتوجيه.
+   إن لم تُضف قاعدتا الحماية بعد، تبقى المنصة على طريقتها السابقة دون فقد أي بيانات. */
+const PII_E=['id','pm','pf','pp','prel','sph','pname'];
+const piiKey=e=>norm(e.name)+'|'+secKey(e.section);
+function piiSplit(X){const pii={e:{},s:{},c:X.contacts||{}};
+  const enroll=(X.enroll||[]).map(e=>{const o=Object.assign({},e),q={};PII_E.forEach(k=>{if(o[k])q[k]=o[k];delete o[k]});if(Object.keys(q).length)pii.e[piiKey(e)]=q;return o});
+  const staff=(X.staff||[]).map(t=>{const o=Object.assign({},t),q={};['email','phone'].forEach(k=>{if(o[k])q[k]=o[k];delete o[k]});if(Object.keys(q).length)pii.s[norm(t.name)]=q;return o});
+  return{enroll,staff,pii}}
+function piiMerge(X,pii){if(!pii)return;(X.enroll||[]).forEach(e=>{const q=pii.e&&pii.e[piiKey(e)];if(q)PII_E.forEach(k=>{if(q[k]&&!e[k])e[k]=q[k]})});
+  (X.staff||[]).forEach(t=>{const q=pii.s&&pii.s[norm(t.name)];if(q)['email','phone'].forEach(k=>{if(q[k]&&!t[k])t[k]=q[k]})});
+  if(pii.c&&Object.keys(pii.c).length){const c=X.contacts||{};Object.keys(pii.c).forEach(k=>{if(!c[k])c[k]=pii.c[k]});X.contacts=c}}
+async function piiLoad(X){CLOUD.piiLoaded=false;try{const m=await CLOUD.db.collection('pii').doc('meta').get();
+  if(m.exists){const md=m.data();const parts=await Promise.all([...Array(md.n||0).keys()].map(i=>CLOUD.db.collection('pii').doc('p'+i).get()));piiMerge(X,JSON.parse(parts.map(p=>p.exists?p.data().t:'').join('')))}
+  CLOUD.piiLoaded=true}catch(e){console.warn('pii',e)}}
+async function setNow(col,id,data){const k=col+'/'+id;const h=hashStr(JSON.stringify(data));if(CLOUD.hash[k]===h)return;await CLOUD.db.collection(col).doc(id).set(data);CLOUD.hash[k]=h}
 async function pushAll(){
   if(AUTH.role!=='admin'||!CLOUD.ok)return;if(S.demo){return}
   if(CLOUD.pushing){schedulePush(2000);return}CLOUD.pushing=true;CLOUD.pushErr='';updCloudChip();
   try{
     let w=0;
     // 1) full admin copy (admin only), split into parts below the document size limit
-    const full=Object.assign({},S,{actions:S.actions.filter(a=>!a.eid)});
+    let full=Object.assign({},S,{actions:S.actions.filter(a=>!a.eid)});
+    if(CLOUD.piiLoaded){try{const sp=piiSplit(S);const pt=JSON.stringify(sp.pii);const PC=300000;const pn=Math.max(1,Math.ceil(pt.length/PC));
+      for(let i=0;i<pn;i++)await setNow('pii','p'+i,{t:pt.slice(i*PC,(i+1)*PC)});await setNow('pii','meta',{n:pn,savedAt:S.savedAt||new Date().toISOString()});
+      full=Object.assign(full,{enroll:sp.enroll,staff:sp.staff,contacts:{}});CLOUD.piiOK=true}catch(e){CLOUD.piiOK=false;console.warn('pii write',e)}}
     const txt=JSON.stringify(full);const CH=300000;const n=Math.max(1,Math.ceil(txt.length/CH));
     for(let i=0;i<n;i++)w+=setIfChanged('adm','s'+i,{t:txt.slice(i*CH,(i+1)*CH)});
     const sAt=S.savedAt||new Date().toISOString();w+=setIfChanged('adm','meta',{n,savedAt:sAt,size:txt.length});
@@ -2582,7 +2603,10 @@ async function pushAll(){
     const st=fsPack(Object.assign({},S.settings));delete st.sig;
     if(S.settings.sig)w+=setIfChanged('shared','sig',{sig:S.settings.sig});if((S.staff||[]).length)w+=setIfChanged('shared','cfg',{settings:st,staff:(S.staff||[]).map(t=>({name:t.name,role:t.role||'',subject:t.subject||'',dept:t.dept||'',sections:t.sections||[]}))});
     // 3) one document per section and subject (teachers read only theirs)
-    const docs=sectionDocs();for(const [id,d] of docs)w+=setIfChanged('sec',id,d);
+    const docs=sectionDocs();
+    if(CLOUD.piiOK){try{for(const [id,d] of docs){const ph=(d.enroll||[]).filter(e=>e.pm||e.pf||e.pp||e.prel).map(e=>{const o={name:e.name,section:e.section};['pm','pf','pp','prel'].forEach(k=>{if(e[k])o[k]=e[k]});return o});await setNow('secph',id,{who:d.who,depts:d.depts,ph})}
+      docs.forEach(d=>{d.enroll=(d.enroll||[]).map(e=>({name:e.name,section:e.section}))})}catch(e){console.warn('secph write',e)}}
+    for(const [id,d] of docs)w+=setIfChanged('sec',id,d);
     // 4) لوحة الصدارة (للمعلمات والمنسقات بعد الدخول)
     /* أسماء جميع الطالبات وشعبهن فقط (دون درجات) لتختار المعلمة طالبات من شعب أخرى في التعزيز والتكريم */
     try{w+=setIfChanged('shared','names',{l:allStudents().map(x=>x.name+'|'+x.section)})}catch(e){console.warn(e)}
@@ -2621,6 +2645,7 @@ async function scopedLoad(){
   const keys=P.keys;const docs=await Promise.all(keys.map(k=>CLOUD.db.collection('sec').doc(k).get().catch(()=>null)));
   const enr=new Map();const seen=new Set();
   docs.forEach(d=>{if(!d||!d.exists)return;const x=d.data();(x.roster||[]).forEach(r=>st.roster.push(r));(x.enroll||[]).forEach(e=>enr.set(norm(e.name)+'|'+e.section,e));(x.actions||[]).forEach(a=>{const k=a.eid||JSON.stringify([a.date,a.teacher,a.section,a.subject,a.type,a.students,a.detail]);if(!seen.has(k)){seen.add(k);st.actions.push(a)}})});
+  if(AUTH.role==='teacher'||AUTH.role==='coord'){const ph=await Promise.all(keys.map(k=>CLOUD.db.collection('secph').doc(k).get().catch(()=>null)));ph.forEach(d=>{if(!d||!d.exists)return;(d.data().ph||[]).forEach(p=>{const k=norm(p.name)+'|'+p.section;const e=enr.get(k);if(e)['pm','pf','pp','prel'].forEach(f=>{if(p[f]&&!e[f])e[f]=p[f]})})})}
   st.enroll=[...enr.values()];
   S=normState(st);S.staffV2=1;const base=S.actions.slice();D=derive(S);UI.tab=tabOK(UI.tab)?UI.tab:'home';render();loadBoard();
   const qs=(AUTH.role==='coord'||AUTH.role==='viewer')?(P.depts.length?P.depts:['-']).map(d=>CLOUD.db.collection('entries').where('dept','==',d)):[CLOUD.db.collection('entries').where('uid','==',AUTH.user.uid)];
