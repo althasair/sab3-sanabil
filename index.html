@@ -3581,6 +3581,39 @@ function prCompute0(cat,per){
   R.forEach(r=>{r.pct=r.inds.length?r.inds.reduce((a,x)=>a+x.v,0)/r.inds.length:null});
   const have=R.filter(r=>r.pct!=null);return{R,pct:have.length?have.reduce((a,r)=>a+r.pct,0)/have.length:null,tN:tch.length}
 }
+/* ===== ترتيب المعلمات في تحقيق الأولويات (للتكريم) — للنائب الأكاديمي والقيادة فقط، ولا تراه المعلمات أبدًا =====
+   لكل معلمة نفس مؤشرات الأقسام محسوبة عليها وحدها:
+   1) التحصيل: امتلاء السنابل الأساسية لمستهدفاتها، والحصص الإثرائية، والتغذية الراجعة، وبلوغ مستهدفاتها الهدف.
+   2) التدريب المهني: حضور تطوير مهني، وزيارة تبادلية، وحضور صفي لها، وتقديم تطوير للزميلات.
+   3) جودة الحياة: تنفيذ نشاط أو مبادرة، وتعزيز مستهدفاتها، والأنشطة وتعلّم الأقران لهن.
+   4) الشراكة: التواصل مع أولياء أمور مستهدفاتها، ومواثيق الشراكة، والتواصل مع أولياء الأمور في الميزان.
+   الأولوية «متحققة» إذا بلغت 80% فأكثر؛ والترتيب بعدد الأولويات المتحققة ثم بالنسبة العامة. */
+const PRT_OK=.8;
+function prTeachers(per){
+  const [from,to]=prRange(per);const inR=d=>{d=String(d||'').slice(0,10);return d&&d>=from&&d<=to};
+  const tch=(S.staff||[]).filter(t=>(t.sections||[]).length&&t.name);
+  const ML=(S.mz&&Array.isArray(S.mz.list))?mzUniq(S.mz.list).filter(x=>inR(x.d)):null;
+  const BR=((boardGet()||{}).rows||[]);const CV=(((S.mz&&S.mz.cv)||window.__CV)||[]).filter(x=>inR(x.d));
+  const byT=new Map();(D.teachers||[]).forEach(T=>{const f=fuzzyStaff(T.name);if(f)byT.set(norm(f.name),T)});
+  const has=(nk,ks)=>ML?ML.some(x=>ks.includes(x.k)&&norm(x.n)===nk):BR.some(r=>norm(r.n)===nk&&ks.some(k=>+r[k]>0));
+  const mzOK=(ML&&ML.length)||BR.length;
+  return tch.map(t=>{const nk=norm(t.name);const nc=PR_NONCORE.test(t.dept||'');const T=byT.get(nk);const tg=(T&&T.targets)||[];
+    const fill=k=>tg.length?tg.filter(x=>x.ears.has(k)).length/tg.length:null;const sc=(l,v)=>v==null?null:Math.min(1,v/prTarget(l));
+    const P=[[],[],[],[]];const add=(i,v)=>{if(v!=null&&isFinite(v))P[i].push(v)};
+    if(!nc&&tg.length){add(0,sc('امتلاء السنابل الأساسية للمستهدفات',tg.reduce((a,x)=>a+x.core,0)/(tg.length*4)));add(0,sc('تغطية المستهدفات بالحصص الإثرائية',fill(3)));add(0,sc('التغذية الراجعة للمستهدفات',fill(4)));
+      const ps=tg.map(x=>progOf(x.row)).filter(Boolean);if(ps.length)add(0,sc('بلوغ المستهدفات هدفها الفردي',ps.filter(q=>q.met).length/ps.length));
+      add(2,sc('تعزيز المستهدفات وتحفيزهن',fill(6)));add(2,sc('الأنشطة وتعلّم الأقران للمستهدفات',fill(7)));add(3,sc('التواصل مع أولياء أمور المستهدفات',fill(5)));add(3,sc('مواثيق الشراكة للمستهدفات',fill(2)))}
+    if(mzOK){add(1,has(nk,['p'])?1:0);add(1,has(nk,['v'])?1:0);add(1,has(nk,['w'])?1:0);add(2,has(nk,['a','i'])?1:0);add(3,has(nk,['o'])?1:0)}
+    if(CV.length)add(1,CV.some(x=>norm(x.t)===nk)?1:0);
+    const pr=P.map(a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null);const hv=pr.filter(v=>v!=null);
+    return{name:t.name,dept:t.dept||'',pr,ok:pr.filter(v=>v!=null&&v>=PRT_OK).length,of:hv.length,all:hv.length?hv.reduce((a,b)=>a+b,0)/hv.length:null}})
+   .filter(x=>x.of).sort((a,b)=>b.ok-a.ok||(b.all||0)-(a.all||0)||a.name.localeCompare(b.name,'ar'))}
+function prTeachersHtml(perL){const L=prTeachers();if(!L.length)return '';let rank=0,prev=null;L.forEach((x,i)=>{const k=x.ok+'|'+Math.round((x.all||0)*100);if(k!==prev){rank=i+1;prev=k}x.rk=rank});
+  const md=r=>r===1?'🥇':r===2?'🥈':r===3?'🥉':r;
+  const cell=v=>v==null?'<td>—</td>':'<td style="background:'+stHeatBg(v)+';color:'+stHeatFg(v)+'">'+Math.round(v*100)+'%</td>';
+  return stCard('🏆','ترتيب المعلمات في تحقيق الأولويات — للتكريم','لكل معلمة نسبة تحقيقها لكل أولوية '+perL+'، محسوبة من سجلاتها وحدها. الأولوية متحققة إذا بلغت 80% فأكثر، والترتيب بعدد الأولويات المتحققة ثم بالنسبة العامة. هذا الجدول يظهر لكِ وللقيادة فقط، ولا تراه المعلمات.',
+    '<div class="tbl-wrap"><table class="st-heat"><thead><tr><th>#</th><th style="text-align:right">المعلمة</th><th style="text-align:right">القسم</th>'+PRI.map(p=>'<th>الأولوية '+p.n+'</th>').join('')+'<th>المتحققة</th><th>العام</th></tr></thead><tbody>'+
+    L.map(x=>'<tr'+(x.rk<=3?' style="font-weight:900"':'')+'><td>'+md(x.rk)+'</td><td class="d" style="white-space:nowrap">'+esc(shortName(x.name))+'</td><td class="d" style="white-space:nowrap;font-size:12px">'+esc(x.dept)+'</td>'+x.pr.map(cell).join('')+'<td style="white-space:nowrap"><b>'+x.ok+'</b> من '+x.of+' '+'⭐'.repeat(x.ok)+'</td>'+cell(x.all)+'</tr>').join('')+'</tbody></table></div>',true)}
 /* ترتيب الفرق (الأقسام + الكادر الإداري) في كل أولوية — يحسبه حساب الإدارة ويُنشر للمنسقات */
 function prRanksCompute(){const teams=prDepts().map(d=>['dept:'+d,d]).concat([['adm','الكادر الإداري']]);const out={};
   ['y'].concat(ST_Q.map((q,i)=>String(i))).forEach(per=>{const rows=teams.map(([k,l])=>{const x=prCompute(k,per);return{k,l,a:x.pct==null?null:Math.round(x.pct*100),p:x.R.map(r=>r.pct==null?null:Math.round(r.pct*100))}});out[per]=rows});return{r:JSON.stringify(out)}}
@@ -3625,6 +3658,7 @@ function vPrio(){
     const nk=cat+'|'+(UI.prPer||'y')+'|'+r.p.n;h+='<div class="pr-txt">'+prText(r,catL,perL)+'</div><div style="grid-column:1/-1">'+prNoteHtml(((S.settings.prNotes||{})[nk])||prPNote(nk),'data-prnote-p="'+esc(nk)+'"','على تحقيق الأولوية')+prCmHtml(nk)+'</div></div></section>'});
   if(ALL&&(cat==='all'||cat==='acad')){const RA=prRanks();const rows=[{d:'المدرسة كاملة',x:prCompute('all'),b:1},{d:'الكادر الأكاديمي',x:prCompute('acad'),b:1},{d:'الكادر الإداري',x:prCompute('adm'),k:'adm'}].concat(DS.map(d=>({d:'قسم '+d,x:prCompute('dept:'+d),k:'dept:'+d})));const rkc=(o,k)=>o&&k&&o.m[k]?'<small style="display:block;font-size:11px;opacity:.85">'+o.m[k]+' من '+o.n+'</small>':'';
     h+=stCard('🏛️','تحقيق الفئات والأقسام للأولويات','نسبة تحقيق كل فئة لكل أولوية '+perL+'، وتحت كل نسبة ترتيب القسم بين الأقسام والكادر الإداري. تُحسب نسبة الأولوية متوسطًا لمؤشراتها، والنسبة العامة متوسطًا للأولويات.','<div class="tbl-wrap"><table class="st-heat"><thead><tr><th style="text-align:right">الفئة</th>'+PRI.map(p=>'<th>الأولوية '+p.n+'</th>').join('')+'<th>العام</th></tr></thead><tbody>'+rows.map(({d,x,b,k})=>'<tr'+(b?' style="font-weight:900"':'')+'><td class="d"'+(b?' style="color:var(--maroon)"':'')+'>'+esc(d)+'</td>'+x.R.map((r,i)=>r.pct==null?'<td>—</td>':'<td style="background:'+stHeatBg(r.pct)+';color:'+stHeatFg(r.pct)+'">'+Math.round(r.pct*100)+'%'+rkc(RA&&RA.p[i],k)+'</td>').join('')+(x.pct==null?'<td>—</td>':'<td style="background:'+stHeatBg(x.pct)+';color:'+stHeatFg(x.pct)+'">'+Math.round(x.pct*100)+'%'+rkc(RA&&RA.all,k)+'</td>')+'</tr>').join('')+'</tbody></table></div>',true)}
+  if((ADM||prLead())&&cat==='all')h+=prTeachersHtml(perL);
   window.__PRSUM={catL,perL,pct:X.pct};setTimeout(stCount,40);return h+'</div>'}
 function prSvModal(){const L=prSurveys();const DS=prDepts();
   modal('<h3 style="margin-top:0">استطلاعات الرضا</h3><p class="small muted">تدخل نتائج كل استطلاع في الأولوية التي تختارينها، فيُحسب متوسط نسبة الموافقة مؤشرًا من مؤشراتها.</p><ul class="pr-sl">'+(L.length?L.map(v=>'<li><span>'+esc(v.name)+' <small class="muted">· الأولوية '+v.pri+' · '+(v.cat==='adm'?'الكادر الإداري':v.cat==='acad'?'الكادر الأكاديمي':esc(String(v.cat).slice(5)))+' · '+esc(v.d)+'</small></span><button type="button" class="btn sm ghost" data-prsvdel="'+esc(v.id)+'">حذف</button></li>').join(''):'<li>لا توجد استطلاعات بعد.</li>')+'</ul>'+
