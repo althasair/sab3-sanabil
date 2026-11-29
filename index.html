@@ -2674,7 +2674,7 @@ async function okAllAdmin(){const L=okPend();if(!L.length||!CLOUD.ok||!['admin',
 /* اكتمال ميثاق الشراكة الورقي لجميع طالبات المدرسة (بطلب النائبة الأكاديمية 28 نوفمبر 2026): يُسجَّل مستلمًا لكل طالبة لم يُسجَّل لها، ولا تتغير تواريخ المسجَّل سابقًا */
 function charterAllOnce(){if(AUTH.role!=='admin')return;S.settings=S.settings||{};if(S.settings.charterAll)return;const d='2026-11-28';S.charterRecv=S.charterRecv||{};let n=0;
   allStudents().forEach(x=>{const k=norm(x.name)+'|'+secKey(x.section);if(!S.charterRecv[k]){S.charterRecv[k]=d;n++}});S.settings.charterAll=d;save();D=derive(S);render();schedulePush();if(n)toast('تم تسجيل ميثاق الشراكة مكتملًا لـ '+n+' طالبة ✓',6000)}
-let _okAutoRun=false;async function okAutoOnce(){try{charterAllOnce()}catch(e){console.warn(e)}if(_okAutoRun||AUTH.role!=='admin'||!CLOUD.ok)return;S.settings=S.settings||{};if(S.settings.okAuto1128)return;_okAutoRun=true;
+let _okAutoRun=false;async function okAutoOnce(){try{charterAllOnce()}catch(e){console.warn(e)}try{svCloudSync()}catch(e){console.warn(e)}if(_okAutoRun||AUTH.role!=='admin'||!CLOUD.ok)return;S.settings=S.settings||{};if(S.settings.okAuto1128)return;_okAutoRun=true;
   /* إغلاق أعمال الفترة: اعتماد كل المعلّق حتى 28 نوفمبر 2026 */const cut='2026-11-28T23:59:59';const ids=okPend().filter(a=>{const e=CLOUD.entries&&CLOUD.entries.get(a.eid);const t=e&&(e.at||e.ts||e.createdAt||'');return !t||String(t)<=cut}).map(a=>a.eid);
   const n=ids.length?await okBatch(ids,true):0;if(n===ids.length){S.settings.okAuto1128=new Date().toISOString();save();schedulePush()}
   if(ids.length)toast('تم اعتماد '+n+' إجراء كان معلّقًا ✓',6000);_okAutoRun=false}
@@ -3148,6 +3148,10 @@ function svParse(rows,title){rows=(rows||[]).filter(r=>r&&r.some(c=>String(c).tr
   return {dt,tch,lv,id:'sv'+Date.now().toString(36),title:String(title||'استطلاع').replace(/\.(xlsx|xls|csv)$/i,'').replace(/\s*-\s*الردود$/,'').replace(/[_]+/g,' ').trim(),at:new Date().toISOString(),n:Math.max(...qs.map(q=>q.n)),pages:B.length,qs}}
 async function svLoad(){if(SV.list!=null)return;SV.list=[];if(AUTH.role==='admin'&&S.surveys){SV.list=S.surveys;return}
   if(!CLOUD.ok)return;try{const d=await CLOUD.db.collection('shared').doc('surveys').get();if(d.exists)SV.list=JSON.parse(d.data().t||'[]')}catch(e){console.warn(e)}render()}
+/* مزامنة كل الاستطلاعات والحصر من جهاز الإدارة إلى السحابة لتظهر كلها لمديرة المدرسة (تعمل عند فتح حساب الإدارة) */
+let _svSyncAt=0;async function svCloudSync(){try{if(AUTH.role!=='admin'||!CLOUD.ok||Date.now()-_svSyncAt<120000)return;_svSyncAt=Date.now();const L=SV.list||S.surveys;if(!Array.isArray(L)||!L.length)return;const t=JSON.stringify(L);
+  const d=await CLOUD.db.collection('shared').doc('surveys').get();const ct=d.exists?(d.data().t||''):'';if(ct===t)return;let n0=0;try{n0=JSON.parse(ct||'[]').length}catch(_){}
+  await CLOUD.db.collection('shared').doc('surveys').set({t,at:new Date().toISOString()});if(L.length!==n0)toast('تمت مزامنة الاستطلاعات لمديرة المدرسة: '+L.length+' استطلاع وحصر ✓',6000)}catch(e){console.warn(e)}}
 function svSave(){S.surveys=SV.list;save();if(CLOUD.ok&&AUTH.role==='admin')CLOUD.db.collection('shared').doc('surveys').set({t:JSON.stringify(SV.list),at:new Date().toISOString()}).catch(e=>toast('تعذّر حفظ الاستطلاع في السحابة: '+(e.message||e)));render()}
 const SV_C=['#7A1434','#B8903A','#1F7A8C','#2E8B57','#8A4FB0','#D0703A','#2F5DA8','#C2456B','#5E7D2E','#6B5B95'];
 function svStat(a){const p=Math.round(a*100);const [t,c,bg]=p>=80?['مرتفع','#1F5A35','#E5F4E4']:p>=65?['جيد','#2F5DA8','#E7F1FB']:p>=50?['متوسط','#8A5A00','#F9EEDA']:['يحتاج تحسين','#9B1C2C','#FBEBEB'];return '<div style="text-align:center;margin:-2px 0 6px"><span style="background:'+bg+';color:'+c+';border-radius:999px;padding:2px 14px;font-weight:800;font-size:13px">الحالة: '+t+' ('+p+'%)</span></div>'}
