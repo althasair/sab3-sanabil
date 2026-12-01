@@ -961,8 +961,10 @@ function gradeTxt(r,i){const v=r.scores[i];if(v==null)return '—';if(r.raw&&r.r
 const chIss=L=>((S.settings.chIss||{})[L])||{};
 function chPrDoc(){const D=window.__PRCM||{};return Object.entries(D).find(([u,d])=>d&&d.w==='pr')||null}
 /* عند الأدمن: إذا اعتمدت المديرة (أو أعادت) بعد الإرسال يُحدَّث الإصدار ويُنشر للمعلمات */
-function chSync(){if(AUTH.role!=='admin')return;const P=chPrDoc();let ch=0;const I=S.settings.chIss||{};
-  Object.keys(I).forEach(L=>{const x=I[L];if(x.st!=='pend'||!P)return;const a=((P[1].chq||{})[L])||{};if(!a.at||String(a.at)<String(x.sentAt||''))return;
+function chSync(){if(AUTH.role!=='admin')return;const P=chPrDoc();let ch=0;S.settings.chIss=S.settings.chIss||{};const I=S.settings.chIss;
+  const Ks=[...new Set([...Object.keys(I),...Object.keys(P?(P[1].chq||{}):{})])];
+  Ks.forEach(L=>{if(!P)return;const a=((P[1].chq||{})[L])||{};if(!a.at)return;const x=I[L]||(I[L]={st:'',sentAt:''});if(x.st==='ok')return;
+    if(x.st!=='pend'&&String(a.at)<=String(x.done||''))return;if(String(a.at)<String(x.sentAt||''))return;x.done=a.at;
     if(a.ok){x.st='ok';x.ok=a.at.slice(0,10);x.note=a.note||'';ch++;toast('✅ اعتمدت مديرة المدرسة ميثاق الشراكة ('+(S.settings.tests[L]||'')+')، وظهر للمعلمات',7000)}else if(a.ret){x.st='ret';x.note=a.note||'';ch++;toast('↩️ أعادت مديرة المدرسة الميثاق بملاحظة',7000)}});
   brState().filter(b=>b.st==='ok').forEach(b=>{const BD=S.settings.brDone=S.settings.brDone||{};if(BD[b.k]===b.at)return;BD[b.k]=b.at;const L=lastTestIdx(S);S.settings.chIss=S.settings.chIss||{};
     if((S.settings.chIss[L]||{}).st!=='ok')S.settings.chIss[L]={st:'ok',ok:String(b.at).slice(0,10),note:'',via:'br'};ch++;toast('✅ اعتمدت مديرة المدرسة '+(b.x.name||'التقرير الأكاديمي السلوكي')+'، وهو جاهز للطباعة، وظهر للمعلمات أنه تم إصدار ميثاق الشراكة',8000)});
@@ -975,7 +977,8 @@ function chAppPanel(L,n){const x=chIss(L),T=esc(S.settings.tests[L]||'');const b
     if(x.st==='pend')return box('#FFF8E1','#EADBB8','<p style="margin:0 0 8px">⏳ أُرسل لمديرة المدرسة في <b>'+esc(String(x.sentAt||'').slice(0,10))+'</b>، وبانتظار اعتمادها. تصلكِ رسالة هنا فور اعتمادها.</p><div class="row" style="gap:8px">'+pv+'<button type="button" class="btn sm ghost" data-chsend="0">إلغاء الإرسال</button></div>');
     return box('#FBF6EC','#EADBB8',(x.st==='ret'?'<p style="margin:0 0 8px;color:#A3202F">↩️ أعادته مديرة المدرسة'+(x.note?': '+esc(x.note):'')+'</p>':'<p class="small muted" style="margin:0 0 8px">قبل الطباعة: أرسلي الميثاق ('+n+' طالبة) لمديرة المدرسة لتعتمده وتوقّعه، وبعد اعتمادها يظهر للمعلمات أنه تم إصدار الميثاق.</p>')+'<div class="row" style="gap:8px">'+pv+'<button type="button" class="btn sm pri" data-chsend="1">📤 إرسال للمديرة للاعتماد</button></div>')}
   if(prLead()==='pr'){const P=chPrDoc();const a=P&&((P[1].chq||{})[L])||{};
-    if(x.st==='pend'&&!(a.at&&String(a.at)>=String(x.sentAt||'')))return box('#FFF8E1','#EADBB8','<p style="margin:0 0 8px">أرسلت نائب المديرة للشؤون الأكاديمية ميثاق الشراكة ('+n+' طالبة) لاعتمادكِ. اطّلعي على المعاينة، ثم اعتمديه ليُطبع بتوقيعكِ ويظهر للمعلمات.</p><div class="row" style="gap:8px">'+pv+'<button type="button" class="btn sm pri" data-chok="'+L+'">✅ اعتماد الميثاق وتوقيعه</button><button type="button" class="btn sm ghost" data-chret="'+L+'">↩️ إعادة بملاحظة</button></div>');
+    const ans=a.at&&String(a.at)>=String(x.sentAt||'');
+    if(x.st!=='ok'&&!(ans&&a.ok))return box('#FFF8E1','#EADBB8','<p style="margin:0 0 8px">'+(ans&&a.ret?'↩️ أعدتِ الميثاق بملاحظة'+(a.note?': '+esc(a.note):'')+'. يمكنكِ اعتماده متى شئتِ.<br>':'')+(x.st==='pend'?'أرسلت نائب المديرة للشؤون الأكاديمية ميثاق الشراكة ('+n+' طالبة) لاعتمادكِ.':'ميثاق الشراكة ('+n+' طالبة) جاهز لاعتمادكِ.')+' اطّلعي على المعاينة، ثم اعتمديه ليُطبع بتوقيعكِ ويظهر للمعلمات.</p><div class="row" style="gap:8px">'+pv+'<button type="button" class="btn sm pri" data-chok="'+L+'">✅ اعتماد الميثاق وتوقيعه</button><button type="button" class="btn sm ghost" data-chret="'+L+'">↩️ إعادة بملاحظة</button></div>');
     if(x.st==='ok'||a.ok)return box('#EAF6EE','#9FD3B0','<p style="margin:0">✅ اعتمدتِ الميثاق'+(a.at?' في <b>'+esc(String(a.at).slice(0,10))+'</b>':'')+'.</p>');return ''}
   return x.st==='ok'?box('#EAF6EE','#9FD3B0','<p style="margin:0">✅ تم إصدار ميثاق الشراكة، واعتمدته مديرة المدرسة في '+esc(x.ok||'')+'.</p>'):''}
 /* شريط أعلى الصفحات: المعلمات يرين أنه تم الإصدار، والمديرة ترى طلب الاعتماد */
