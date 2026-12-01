@@ -954,7 +954,7 @@ function vImpact(){
 }
 
 UI.chSec='';UI.chRep=-1;
-function chRep(){return UI.chRep>=0?UI.chRep:lastTestIdx(S)}
+function chRep(){return UI.chRep>=0?UI.chRep:effTestIdx(S)}/* الافتراضي: آخر تقرير اكتمل رصده (نصف الشعب على الأقل)، لا التقرير الذي بدأ رصده للتو */
 function chStudents(){const L=chRep(),thr=S.settings.threshold;const by={};S.roster.forEach(r=>{const v=r.scores[L];if(v==null||isNaN(v)||v>=thr)return;const sec=secKey(r.section);if(UI.chSec&&sec!==UI.chSec)return;const k=norm(r.name)+'|'+sec;(by[k]=by[k]||{k,name:r.name,section:sec,rows:[]}).rows.push(r)});return Object.values(by).sort((a,b)=>a.section.localeCompare(b.section,undefined,{numeric:true})||a.name.localeCompare(b.name))}
 function gradeTxt(r,i){const v=r.scores[i];if(v==null)return '—';if(r.raw&&r.raw[i]!=null&&r.den&&r.den[i])return (+r.raw[i])+' من '+r.den[i];return v+'%'}
 /* ===== إصدار ميثاق الشراكة: النائب تُرسل ← المديرة تعتمد وتوقّع ← يظهر للمعلمات ===== */
