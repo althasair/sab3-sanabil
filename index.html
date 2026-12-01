@@ -963,6 +963,9 @@ function chPrDoc(){const D=window.__PRCM||{};return Object.entries(D).find(([u,d
 /* عند الأدمن: إذا اعتمدت المديرة (أو أعادت) بعد الإرسال يُحدَّث الإصدار ويُنشر للمعلمات */
 function chSync(){if(AUTH.role!=='admin')return;const P=chPrDoc();let ch=0;S.settings.chIss=S.settings.chIss||{};const I=S.settings.chIss;
   const Ks=[...new Set([...Object.keys(I),...Object.keys(P?(P[1].chq||{}):{})])];
+  /* إن اعتمدت المديرة الميثاق على اختبار آخر (اختلاف الاختبار المعروض عندها) يُعتمد الميثاق المرسل بنفس الاعتماد */
+  const Q=P?(P[1].chq||{}):{};const lastOk=Object.values(Q).filter(a=>a&&a.ok&&a.at).sort((a,b)=>String(b.at).localeCompare(String(a.at)))[0];
+  Object.keys(I).forEach(L=>{const x=I[L];if(x.st==='pend'&&!Q[L]&&lastOk&&String(lastOk.at)>=String(x.sentAt||'')){x.st='ok';x.ok=String(lastOk.at).slice(0,10);x.note=lastOk.note||'';x.done=lastOk.at;ch++;toast('✅ اعتمدت مديرة المدرسة ميثاق الشراكة، وظهر للمعلمات',7000)}});
   Ks.forEach(L=>{if(!P)return;const a=((P[1].chq||{})[L])||{};if(!a.at)return;const x=I[L]||(I[L]={st:'',sentAt:''});if(x.st==='ok')return;
     if(x.st!=='pend'&&String(a.at)<=String(x.done||''))return;if(String(a.at)<String(x.sentAt||''))return;x.done=a.at;
     if(a.ok){x.st='ok';x.ok=a.at.slice(0,10);x.note=a.note||'';ch++;toast('✅ اعتمدت مديرة المدرسة ميثاق الشراكة ('+(S.settings.tests[L]||'')+')، وظهر للمعلمات',7000)}else if(a.ret){x.st='ret';x.note=a.note||'';ch++;toast('↩️ أعادت مديرة المدرسة الميثاق بملاحظة',7000)}});
