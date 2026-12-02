@@ -3657,6 +3657,14 @@ function prSvHtml(v){let h='<div class="pr-sv"><div class="hd"><span>📋 '+esc(
 function prText(r,catL,perL){const [lv]=prLevel(r.pct);if(r.pct==null)return 'لا توجد مؤشرات مسجلة لهذه الأولوية '+perL+'.';
   const top=r.inds.slice().sort((a,b)=>b.v-a.v),hi=top.filter(x=>x.v>=.6).slice(0,2),lo=top.filter(x=>x.v<.5).slice(-2);
   return 'تم '+perL+' تحقيق أولوية «'+r.p.s+'» على مستوى '+catL+' بنسبة <b>'+Math.round(r.pct*100)+'%</b> ('+lv+')'+(r.nums.length?'، وذلك من خلال '+r.nums.slice(0,4).map(x=>'<b>'+x.n+'</b> '+x.l).join('، و'):'')+'.'+(hi.length?' وتميّز الأداء في '+hi.map(x=>x.l+' ('+x.t+')').join(' و')+'.':'')+(lo.length?' والتوصية: تعزيز '+lo.map(x=>x.l+' ('+x.t+')').join(' و')+' في الفترة القادمة.':'')}
+/* تنزيل تقارير جميع الأقسام في ملف واحد: كل قسم بأولوياته الأربع في صفحات مستقلة */
+function prAllDepts(){const keep=UI.prCat,keepS=window.__PRSUM;let perL='';try{toast('جارٍ تجهيز تقارير الأقسام…');const box=document.createElement('div');const DS=prDepts();
+  DS.forEach((d,i)=>{UI.prCat='dept:'+d;const tmp=document.createElement('div');tmp.innerHTML=vPrio();perL=(window.__PRSUM||{}).perL||perL;const w=tmp.querySelector('.pr-wrap');if(!w)return;
+    w.querySelectorAll('[data-cu]').forEach(el=>{el.textContent=(+el.dataset.cu).toLocaleString('en-US')+(el.dataset.suf||'')});
+    const sec=document.createElement('div');sec.className='prdept';if(i)sec.setAttribute('style','break-before:page;page-break-before:always');
+    sec.innerHTML='<h2 style="text-align:center;color:#62102A;font-size:26px;margin:4px 0 8px">قسم '+esc(d)+'</h2>';sec.appendChild(w);box.appendChild(sec)});
+  stPrint({el:box,download:true,X:{ADM:true},ttl:'تحقيق الأقسام لأولويات الشيماء',sum:'<p class="stsum">تقارير تحقيق أقسام مدرسة الشيماء لأولويات المدرسة '+esc(perL)+'، كل قسم في صفحاته المستقلة بأولوياته الأربع، من سجلات منصتي سبع سنابل والميزان.</p>'})}
+  catch(e){console.error(e);toast('تعذّر تجهيز التقارير')}finally{UI.prCat=keep;window.__PRSUM=keepS}}
 function vPrio(){
   const ADM=AUTH.role==='admin',ALL=stAll();const DS=prDepts();
   let cat=UI.prCat||'all';if(!ALL){const pd=(AUTH.prof&&AUTH.prof.dept)||((AUTH.prof&&AUTH.prof.depts)||[])[0]||'';const sd=(S.staff||[]).find(t=>norm(t.dept||'')===norm(pd));cat='dept:'+(sd?sd.dept:pd)}
@@ -3664,7 +3672,7 @@ function vPrio(){
   const [,,perL]=prRange();const X=prCompute(cat);const RK=(cat.startsWith('dept:')||cat==='adm')?prRanks():null;const rkT=(o)=>{if(!o)return '';const k=Object.keys(o.m).find(x=>norm(x)===norm(cat));return k?'الترتيب '+o.m[k]+' من '+o.n:''};
   let h='<div class="st-wrap pr-wrap"><div class="st-hero"><h2>تحقيق أولويات الشيماء</h2><p class="vs">﴿وَقُلِ اعْمَلُوا فَسَيَرَى اللَّهُ عَمَلَكُمْ وَرَسُولُهُ وَالْمُؤْمِنُونَ﴾<cite>التوبة: 105</cite></p>';
   if(ALL)h+='<div class="pr-cats noprint">'+[['all','المدرسة كاملة'],['acad','الكادر الأكاديمي'],['adm','الكادر الإداري']].map(([k,l])=>'<button type="button" data-prcat="'+k+'" class="'+(cat===k?'on':'')+'">'+l+'</button>').join('')+'<span class="sep"></span>'+DS.map(d=>'<button type="button" data-prcat="dept:'+esc(d)+'" class="'+(cat==='dept:'+d?'on':'')+'">'+esc(d)+'</button>').join('')+'</div>';
-  h+='<div class="pr-per noprint"><select id="prPer">'+[['y','من بداية العام']].concat(ST_Q.map((q,i)=>[String(i),q[0]])).map(([v,l])=>'<option value="'+v+'"'+((UI.prPer||'y')===v?' selected':'')+'>'+l+'</option>').join('')+'</select><button type="button" class="st-print" data-prprint style="margin:0">🖨️ طباعة التقرير</button><button type="button" class="st-print" data-prprint="dl" style="margin:0">⬇️ تنزيل التقرير</button></div>';
+  h+='<div class="pr-per noprint"><select id="prPer">'+[['y','من بداية العام']].concat(ST_Q.map((q,i)=>[String(i),q[0]])).map(([v,l])=>'<option value="'+v+'"'+((UI.prPer||'y')===v?' selected':'')+'>'+l+'</option>').join('')+'</select><button type="button" class="st-print" data-prprint style="margin:0">🖨️ طباعة التقرير</button><button type="button" class="st-print" data-prprint="dl" style="margin:0">⬇️ تنزيل التقرير</button>'+(ALL?'<button type="button" class="st-print" data-pralldl style="margin:0">📥 تنزيل تقارير جميع الأقسام</button>':'')+'</div>';
   h+='<p class="sub" style="margin-bottom:14px">تحقيق '+catL+' لأولويات المدرسة '+perL+'، محسوبًا من سجلات سبع سنابل والميزان واستطلاعات الرضا.</p>';
   const prR=(v,l,c,rk)=>{const h=stRing(v||0,l,v==null?'لا توجد بيانات بعد':prLevel(v)[0]+(rk?' · '+rk:''),c);return v==null?h.replace('>0%</text>','>—</text>'):h};
   h+='<div class="pr-ov">'+prR(X.pct,'التحقيق العام','#E9C46A',RK&&rkT(RK.all))+X.R.map((r,i)=>prR(r.pct,'الأولوية '+r.p.n,r.p.c,RK&&rkT(RK.p[i]))).join('')+'</div></div>';
@@ -3686,6 +3694,7 @@ function prSvModal(){const L=prSurveys();const DS=prDepts();
 document.addEventListener('click',e=>{const t=e.target;if(!t.closest)return;
   const c=t.closest('[data-prcat]');if(c){UI.prCat=c.dataset.prcat;render();return}
   const pcard=t.closest('[data-prcard]');if(pcard){const X=window.__PRSUM||{};const card=pcard.closest('.pr-card');const box=document.createElement('div');box.className='st-wrap pr-wrap';box.appendChild(card.cloneNode(true));stPrint({X:{ADM:stAll()},el:box,download:pcard.dataset.prcard==='dl',ttl:'تحقيق الأولوية '+pcard.dataset.n+' — '+(X.catL||''),sum:'<p class="stsum">تقرير تحقيق '+esc(X.catL||'')+' للأولوية '+esc(pcard.dataset.n)+' من أولويات مدرسة الشيماء '+esc(X.perL||'')+'.</p>'});return}
+  if(t.closest('[data-pralldl]')){prAllDepts();return}
   if(t.closest('[data-prprint]')){const X=window.__PRSUM||{};stPrint({download:t.closest('[data-prprint]').dataset.prprint==='dl',X:{ADM:stAll()},sel:'.pr-wrap',ttl:'تحقيق أولويات الشيماء — '+(X.catL||''),sum:'<p class="stsum">تم إعداد هذا التقرير عن تحقيق '+esc(X.catL||'')+' لأولويات مدرسة الشيماء '+esc(X.perL||'')+'، من سجلات منصتي سبع سنابل والميزان واستطلاعات رضا الطالبات'+(X.pct!=null?'، وبلغت نسبة التحقيق العامة '+Math.round(X.pct*100)+'%':'')+'.</p>'});return}
   if(t.closest('[data-prsv]')){prSvModal();return}
   if(t.closest('[data-prtgt]')){prTgtModal();return}
